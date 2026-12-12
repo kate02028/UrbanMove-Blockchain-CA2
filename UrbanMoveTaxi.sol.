@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract UrbanMoveTaxi {
+    address public passenger;
+    address payable public driver;
+    uint public fare;
+    bool public isBooked;
+    bool public isCompleted;
+
+    // Event to log booking creation
+    event TaxiBooked(address indexed passenger, address indexed driver, uint fare);
+    // Event to log payment release
+    event PaymentReleased(address indexed driver, uint amount);
+
+    // Constructor sets the passenger and driver
+    constructor(address payable _driver) {
+        passenger = msg.sender;
+        driver = _driver;
+        isBooked = false;
+        isCompleted = false;
+    }
+
+    // Modifier to restrict functions to the passenger
+    modifier onlyPassenger() {
+        require(msg.sender == passenger, "Only passenger can call this");
+        _;
+    }
+
+    // Function to book a taxi and lock the fare in escrow
+    function bookTaxi() public payable onlyPassenger {
+        require(!isBooked, "Taxi already booked");
+        require(msg.value > 0, "Fare must be greater than zero");
+        
+        fare = msg.value;
+        isBooked = true;
+        emit TaxiBooked(passenger, driver, fare);
+    }
+
+    // Function to complete the journey and release funds to the driver
+    function completeJourney() public onlyPassenger {
+        require(isBooked, "Taxi not booked yet");
+        require(!isCompleted, "Journey already completed");
+
+        isCompleted = true;
+        
+        // Using call instead of transfer (Best Practice for modern Solidity)
+        (bool success, ) = driver.call{value: fare}("");
+        require(success, "Transfer to driver failed");
+        
+        emit PaymentReleased(driver, fare);
+    }
+
+    // Function for a refund if the driver cancels (simplified for prototype)
+    function refundPassenger() public onlyPassenger {
+        require(isBooked, "No active booking");
+        require(!isCompleted, "Journey already completed");
+        
+        isCompleted = true;
+        
+        (bool success, ) = payable(passenger).call{value: fare}("");
+        require(success, "Refund to passenger failed");
+    }
+}
+
